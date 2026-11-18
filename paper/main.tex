@@ -1,0 +1,356 @@
+\pdfminorversion=7
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{microtype}
+\usepackage{caption}
+\usepackage[hidelinks]{hyperref}
+
+\setlength{\parindent}{2em}
+\setlength{\parskip}{0pt}
+\setlength{\emergencystretch}{1.5em}
+\captionsetup{labelfont=bf,labelsep=period,font=small,justification=justified}
+\setlength{\textfloatsep}{18pt plus 2pt minus 4pt}
+\setlength{\floatsep}{14pt plus 2pt minus 2pt}
+\setlength{\intextsep}{14pt plus 2pt minus 2pt}
+
+\title{\Large\bfseries Does the Quantum Layer Matter? An Entanglement-Ablation Study of a Hybrid Quantum--Classical Neural Network}
+\author{%
+  Saeid Khonji\textsuperscript{1} \quad and \quad Dr.\ Elham Ahmadipour\textsuperscript{2,*}\\[6pt]
+  {\normalsize\textsuperscript{1}Department of Computer Engineering, University of Tehran, Tehran, Iran}\\
+  {\normalsize\textsuperscript{2}Department of Physics, Islamic Azad University (Parsian Branch), Parsian, Iran}\\[6pt]
+  {\small E-mail: \texttt{saeid.khonji@ut.ac.ir} (S. Khonji);}\\
+  {\small \texttt{4709644896@iau.ir} (E. Ahmadipour, corresponding author)}
+}
+\date{November 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+Hybrid quantum--classical neural networks place a parameterized quantum circuit between classical layers, but it is often unclear whether the circuit, or its entangling gates, improves generalization rather than merely adding parameters. We study this question with controlled ablations on two to four simulated qubits using exact, noiseless statevector simulation. On two moons, classical layers already mix the two input features; we compare a four-qubit data-re-uploading circuit with an entangling controlled-NOT (CNOT) ring, the same circuit with the ring removed, a classical multilayer perceptron (MLP) with a comparable middle-block parameter count, and a model with no middle block across 20 paired seeds. On a four-cluster parity/XOR task, each feature is restricted to its own qubit so that cross-feature interactions can arise only inside the circuit. Using a pre-specified equivalence margin of $\pm0.02$ and paired bootstrap intervals, we find that the entangling ring is unnecessary on two moons (mean difference $-0.0054$, 95\% CI $[-0.0103,-0.0010]$; practically equivalent), even though it produces substantial single-qubit entropy ($0.8285$ bits on average). The entangled hybrid does not meet the equivalence criterion against the classical MLP (mean difference $+0.0222$, 95\% CI $[+0.0063,+0.0391]$); the paired median is $+0.0017$, half of the seeds favor each model, and the mean gap narrows over training. On parity/XOR, removing the CNOT ring collapses test accuracy from $0.9996$ to $0.5127$ (mean difference $+0.4869$, 95\% CI $[+0.4771,+0.4954]$). In this setting, entanglement is therefore dispensable when classical layers already mix features and necessary when they cannot, without implying a quantum speed or advantage.
+\end{abstract}
+
+\noindent\textbf{Keywords:} hybrid quantum--classical computing; variational quantum circuits; data re-uploading; entanglement; ablation study; equivalence testing
+
+\section{Introduction}
+
+Hybrid quantum--classical neural networks are a common way to explore supervised learning with near-term quantum processors. In a typical model, a classical network encodes or pre-processes the input, a parameterized quantum circuit maps it to expectation values, and a classical readout produces the prediction~\cite{cerezo2021}. The appeal of the quantum layer is its ability to define feature maps and correlations that may be difficult to express with a fixed classical ansatz~\cite{schuld2019,havlicek2019}. In small models, however, the classical layers before and after the circuit can already mix features and learn nonlinear boundaries. A higher accuracy from a hybrid model therefore does not, by itself, show that the quantum circuit---or its entangling gates---is responsible~\cite{bowles2024}.
+
+Data re-uploading circuits sharpen this question because every qubit repeatedly receives both the input and trainable rotations~\cite{perez2020}. Repeated encoding can make a shallow circuit highly expressive, even with modest width. Entanglement adds correlations between qubits and can enlarge the accessible state space~\cite{abbas2021}, but it can also complicate optimization~\cite{mcclean2018}, and a larger accessible space does not guarantee better generalization. Benchmarking studies have shown that conclusions about quantum machine learning models are sensitive to the classical baseline, parameter budget, data split, and training effort~\cite{bowles2024}. An ablation that changes only the entangling gates, while holding outer layers, data, initialization, and batch order fixed, is a transparent way to isolate what entanglement contributes under a controlled protocol.
+
+We therefore compare a quantum middle block with and without its entangling gates on two complementary synthetic tasks. On two moons, shared classical layers see both input coordinates and mix them before the circuit; the middle block receives a representation in which the two features are already combined. On a four-cluster parity/XOR task, each input coordinate is restricted to its own qubit through an independent scale and shift, so cross-feature interactions can occur only inside the quantum circuit. All models are trained with the same optimizer and schedule across 20 paired seeds; within each seed, variants share the training data, outer-layer initialization, and batch order. We evaluate final-epoch test accuracy with paired percentile bootstrap intervals and a pre-specified equivalence margin of $\delta=0.02$. We additionally report seed-level robustness and training-checkpoint summaries as descriptive post hoc analyses.
+
+We evaluate three hypotheses. H1 tests whether the entangled hybrid is practically equivalent to a classical MLP with a comparable middle-block parameter count on two moons. H2 tests whether removing the CNOT ring leaves two-moons accuracy practically equivalent. H3 tests whether, on parity/XOR, the entangled two-qubit circuit exceeds the entanglement-off circuit by more than the margin.
+
+The study makes three contributions. First, it provides a direct entanglement ablation that leaves the circuit width, depth, encodings, parameter count, and optimizer unchanged. Second, it contrasts two regimes in one protocol: one in which classical layers already mix features and one in which they cannot. Third, it reports not only mean paired differences but also seed-level spread, leave-one-seed-out ranges, and fixed-epoch trajectories, which expose when an average effect is driven by a subset of seeds or by an early-training advantage. In brief, entanglement is unnecessary once classical feature mixing is available, but becomes necessary when the circuit is the only place where features can interact. On two moons, the entangled hybrid also reaches higher accuracy earlier in training than the classical baseline, yet by the final epoch the paired difference is small and split evenly across seeds.
+
+\section{Background and related work}
+
+The circuit used here belongs to the family of variational quantum algorithms, in which a parameterized unitary is optimized by a classical routine using estimates of an objective function~\cite{cerezo2021}. Data re-uploading is a particularly compact design: instead of applying a single encoding circuit followed by a deep variational ansatz, the input is injected at every layer alongside trainable rotations~\cite{perez2020}. This construction is related to quantum feature-space methods~\cite{schuld2019,havlicek2019} and is expressive enough to represent nonlinear decision boundaries on low-dimensional data. In our models, the quantum block returns local Pauli-$Z$ expectations, so the readout remains a classical linear layer and the circuit acts as a structured nonlinear feature map.
+
+Entanglement is often treated as a defining resource of quantum models, but its relationship to learning performance is not monotonic. Entangling gates allow correlations between qubits that product circuits cannot represent~\cite{abbas2021}; at the same time, highly expressive variational landscapes can contain regions of vanishing gradients~\cite{mcclean2018}, and noise or limited training budgets can erase the benefit of added expressivity. These observations motivate separating two questions that a single accuracy comparison tends to confuse: whether a circuit produces entanglement, and whether that entanglement changes the learned function or its generalization. Our single-qubit entropy measurement probes the first question; the ablation against an otherwise identical entanglement-off circuit addresses the second.
+
+Finally, our inference strategy follows the benchmarking critique that hybrid models must be compared under matched conditions~\cite{bowles2024}. Classic null-hypothesis testing asks whether a difference is distinguishable from zero; it cannot establish that two models perform practically the same. We instead use an equivalence margin pre-specified on test accuracy and report interval estimates and effect sizes, following standard equivalence-testing and bootstrap practice~\cite{efron1993,lakens2017}. Pairing variants by training seed controls the shared data and initialization noise that would otherwise inflate variance in a small study.
+
+\section{Methods}
+
+\subsection{Tasks and datasets}
+
+The two benchmarks differ in where feature mixing can occur. On \emph{two moons}, each input is a two-dimensional point drawn with noise $0.20$ from the standard two-moons construction implemented in scikit-learn~\cite{pedregosa2011}. For each seed $s\in\{0,\dots,19\}$, we generate $300$ balanced training points using seed $100000+s$; every seed is evaluated on one fixed balanced test set of $5{,}000$ points generated with seed $900001$. The two coordinates are standardized per seed using the training set's mean and standard deviation. Because the shared outer layers receive both coordinates, they can combine the features before the middle block and recombine its outputs afterward.
+
+On \emph{parity/XOR}, four isotropic Gaussian clusters with standard deviation $0.25$ are centered at $(\pm1,\pm1)$. Clusters at $(+1,+1)$ and $(-1,-1)$ carry label $0$, while $(+1,-1)$ and $(-1,+1)$ carry label $1$. Each seed draws $75$ training points per cluster ($300$ total) using seed $150000+s$, and all seeds are evaluated on a fixed test set of $5{,}000$ points ($1{,}250$ per cluster) generated with seed $900002$. Inputs are standardized per seed from the training split. Parity/XOR is not separable by any function of the form $g_1(x_1)+g_2(x_2)$: an additive score cannot order both opposite pairs of quadrants consistently, so a feature-separable classifier can classify at most three of the four balanced clusters correctly, giving a cluster-level ceiling of $0.75$. The restricted input layer described below enforces feature separation before the circuit, so any cross-feature interaction must be generated inside the quantum block.
+
+\subsection{Quantum middle block and model variants}
+
+All quantum simulations use exact, noiseless 64-bit statevector propagation in double precision (\texttt{float64}/\texttt{complex128}) starting from $\lvert0\rangle^{\otimes n}$, without shot sampling. We use $n=4$ simulated qubits and $L=3$ layers on two moons, and $n=2$ with $L=3$ on parity/XOR. Each layer $l=1,\dots,L$ applies three operations in order (Fig.~\ref{fig:circuit}). First, data re-uploading applies a rotation
+\begin{equation}
+R_Y(sx_q)=\exp\!\left(-i\frac{s x_q}{2}Y\right)
+\label{eq:ry}
+\end{equation}
+on each wire $q=0,\dots,n-1$, where $x_q$ is the feature or incoming activation on that wire. We use $s=\pi$ on two moons, because the incoming activations come from a $\tanh$ nonlinearity in $(-1,1)$, and $s=\pi/2$ on parity/XOR; with $s=\pi$, the inputs $+1$ and $-1$ would be mapped to states differing only by a global phase. Second, each wire receives a trainable single-qubit rotation
+\begin{equation}
+\mathrm{Rot}(\phi_{l,q},\theta_{l,q},\omega_{l,q})=R_Z(\omega_{l,q})\,R_Y(\theta_{l,q})\,R_Z(\phi_{l,q}),
+\label{eq:rot}
+\end{equation}
+with all $3nL$ angles initialized uniformly on $[-\pi,\pi]$. Third, when entanglement is enabled, a ring of $\mathrm{CNOT}_{q\to(q+1)\bmod n}$ gates couples adjacent wires; on the two-qubit parity circuit this is $\mathrm{CNOT}_{0\to1}$ followed by $\mathrm{CNOT}_{1\to0}$. When entanglement is switched off, this third step is replaced by the identity. The state then remains a product across qubits after each layer, and qubit $q$ depends only on $x_q$.
+
+The circuit returns the vector of local Pauli-$Z$ expectations
+\begin{equation}
+z_q(\mathbf{x})=\langle\psi(\mathbf{x})\rvert Z^{(q)}\lvert\psi(\mathbf{x})\rangle\in[-1,1],\qquad q=0,\dots,n-1.
+\label{eq:zout}
+\end{equation}
+We implement the circuit gate by gate in PennyLane~\cite{bergholm2018} and wrap it as a PyTorch layer~\cite{paszke2019}, so gradients are obtained by backpropagation through the simulator. As a state-level measure of the effect of the CNOT ring, we compute the mean single-qubit von Neumann entropy on a fixed $500$-point test sample,
+\begin{equation}
+\bar{S}=\frac{1}{n}\sum_{q=0}^{n-1}S(\rho_q),\qquad
+S(\rho_q)=-\mathrm{Tr}(\rho_q\log_2\rho_q),\qquad
+\rho_q=\mathrm{Tr}_{\neq q}\!\left(\lvert\psi(\mathbf{x})\rangle\langle\psi(\mathbf{x})\rvert\right),
+\label{eq:entropy}
+\end{equation}
+where $\rho_q$ is the reduced state of qubit $q$. For a pure global state, $\bar{S}=0$ exactly when the state is a product across qubits; positive values indicate that the register is not a product state and that at least one qubit is entangled with the rest. This quantity is a proxy for whether the register is in a product state, not a measure of task-relevant entanglement.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/fig1_circuit.pdf}
+\caption{\textbf{Quantum middle block.} Each wire starts in $\lvert0\rangle$ and the block repeats $L=3$ times. One layer applies the data-uploading rotation $R_Y(sx_q)$ of Eq.~\eqref{eq:ry}, the trainable rotation $\mathrm{Rot}(\phi,\theta,\omega)$ of Eq.~\eqref{eq:rot}, and, when entanglement is enabled, a ring of CNOT gates from wire $q$ to wire $(q+1)\bmod n$. Pauli-$Z$ expectations of Eq.~\eqref{eq:zout} form the middle-block representation. The dashed outline marks one repeated layer; the drawing shows $n=4$ wires used on two moons ($n=2$ on parity/XOR). Replacing the CNOT ring with the identity switches entanglement off. The block is embedded between classical layers as listed in Table~\ref{tab:models}.}
+\label{fig:circuit}
+\end{figure}
+
+On two moons, all four variants share the outer path $\mathrm{Linear}(2\to4)\to\tanh\to\mathrm{Middle}(4\to4)\to\mathrm{Linear}(4\to2)$ and differ only in the middle block. For each seed, the outer linear layers are initialized from a separate random-number stream before the middle block is constructed, so all four variants start from identical input and readout weights; the middle block uses its own seed. The variants and parameter counts are summarized in Table~\ref{tab:models}. The two hybrid variants have $36$ trainable middle parameters ($3nL$), while the classical MLP has $40$ middle parameters and the no-middle model has none. Middle parameter counts are therefore close but not identical, which we treat as a limitation when interpreting small differences.
+
+On parity/XOR, each input feature is passed through only its own scalar scale and shift before entering the circuit,
+\begin{equation}
+u_q=\alpha_q x_q+\beta_q,\qquad \frac{\partial u_q}{\partial x_r}=0\quad(q\neq r),
+\label{eq:parity-encode}
+\end{equation}
+with $\alpha_q=1$ and $\beta_q=0$ initially; the scale and shift are trainable per feature. These two values feed directly into the $n=2$, $L=3$ quantum block ($18$ middle parameters) followed by $\mathrm{Linear}(2\to2)$, for $28$ total parameters. Alongside the two parity quantum variants, we train the standard unconstrained classical MLP ($62$ parameters) as a reference showing that the task is easy once cross-feature mixing is allowed.
+
+\begin{table}[tbp]
+\centering
+\caption{\textbf{Model variants and parameter counts.} All four two-moons models share the outer path $\mathrm{Linear}(2\to4)\to\tanh\to\mathrm{Middle}\to\mathrm{Linear}(4\to2)$. The parity/XOR quantum models use the restricted per-feature scale-and-shift encoder of Eq.~\eqref{eq:parity-encode}; the parity classical MLP is an unconstrained reference. $s$ is the data-uploading scale in Eq.~\eqref{eq:ry}.}
+\label{tab:models}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{4.25cm}>{\raggedright\arraybackslash}p{7.45cm}c@{}}
+\toprule
+Variant & Middle block & Params (mid/total) \\
+\midrule
+\multicolumn{3}{@{}l}{\textit{Two moons} ($s=\pi$)} \\
+Hybrid (entangled) & $n=4$, $L=3$ circuit, CNOT ring on & 36 / 58 \\
+Hybrid (no entanglement) & Same circuit, CNOT ring replaced by identity & 36 / 58 \\
+Classical MLP & $\mathrm{Linear}(4\to4)\to\tanh\to\mathrm{Linear}(4\to4)$ & 40 / 62 \\
+No middle block & Identity & 0 / 22 \\
+\addlinespace
+\multicolumn{3}{@{}l}{\textit{Parity/XOR} ($s=\pi/2$)} \\
+Parity quantum (entangled) & $n=2$, $L=3$ circuit, CNOT ring on & 18 / 28 \\
+Parity quantum (entanglement-off) & Same circuit, CNOT ring replaced by identity & 18 / 28 \\
+Classical MLP (reference) & Unconstrained MLP with $4\to4$ middle block & 40 / 62 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Training protocol}
+
+All models minimize cross-entropy loss with Adam~\cite{kingma2015} using learning rate $0.05$ and mini-batches of $32$, keeping the final smaller batch. Batch order is reshuffled each epoch from a seeded generator. We use no weight decay, learning-rate schedule, early stopping, or checkpoint selection. Each model is trained for $40$ epochs on two moons and $60$ epochs on parity/XOR; final-epoch metrics are used for all hypothesis tests, while earlier epochs are used only in the descriptive checkpoint analysis.
+
+\subsection{Statistical analysis and decision rules}
+
+The unit of analysis is the paired training seed $s$. For a comparison between variants A and B we form paired differences $d_s=a_s-b_s$ of final-epoch test accuracy and report the mean difference together with a 95\% percentile bootstrap interval over $10{,}000$ resamples of the $20$ paired differences. We report effect sizes and intervals rather than $p$-values. Using the pre-specified margin $\delta=0.02$ (two percentage points of test accuracy), each hypothesis follows the same decision rule: a 95\% interval strictly inside $(-\delta,+\delta)$ is labeled \emph{practically equivalent}; an interval strictly above zero is labeled \emph{A higher}, with the qualifier \emph{$>$ margin} if its lower bound also exceeds $+\delta$; an interval strictly below zero is labeled \emph{B higher}; otherwise the result is labeled \emph{inconclusive}.
+
+The three hypotheses are H1: hybrid (entangled) minus classical MLP on two moons is practically equivalent; H2: hybrid (entangled) minus hybrid (no entanglement) on two moons is practically equivalent; and H3: parity quantum (entangled) minus parity quantum (entanglement-off) is higher by more than $+\delta$, which requires the lower confidence bound to exceed $+0.02$.
+
+Because a mean paired difference can hide skew or outliers, we also report descriptive post hoc summaries: the median and interquartile range (IQR) of the paired differences, the number of seeds favoring each variant, the number of seeds whose difference lies within $\pm\delta$, and the range of the mean difference when leaving out one seed at a time. In addition, paired mean and median differences are evaluated at fixed training checkpoints ($10,20,30,40$ epochs on two moons and $15,30,45,60$ on parity/XOR) with percentile bootstrap intervals; at the final checkpoint these intervals coincide with the hypothesis-test intervals. These checkpoint summaries are descriptive and do not enter the decision rule.
+
+\section{Results}
+
+\subsection{Two moons}
+
+Table~\ref{tab:results} collects final-epoch results for all seven variants. On two moons, the two hybrid models achieved the highest mean test accuracies: $0.9559\pm0.0098$ with the CNOT ring and $0.9613\pm0.0058$ without it. The classical MLP reached $0.9337\pm0.0390$ and the no-middle model $0.9147\pm0.0464$. Test losses followed the same ordering ($0.1294$, $0.1162$, $0.1799$, and $0.2032$, respectively), and training accuracies were also slightly higher for the hybrid variants. The entropy measurement confirms that the CNOT ring changed the state: the entangled hybrid averaged $0.8285\pm0.0219$ bits of single-qubit entropy, whereas the entanglement-off hybrid gave $0.0000\pm0.0000$ bits. The difference between the two circuits is therefore not a failure to generate entanglement, but a test of whether that entanglement changes the learned classifier.
+
+\begin{table}[tbp]
+\centering
+\caption{\textbf{Final-epoch test results across 20 paired seeds.} Values are means $\pm$ sample standard deviation across paired seeds; 95\% intervals are percentile bootstrap intervals over seeds. Entropy is the mean single-qubit von Neumann entropy in bits on a fixed 500-point test sample; a dash marks classical models for which it is undefined.}
+\label{tab:results}
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{5.0cm}>{\centering\arraybackslash}p{2.3cm}>{\centering\arraybackslash}p{2.45cm}>{\centering\arraybackslash}p{1.25cm}>{\centering\arraybackslash}p{2.1cm}@{}}
+\toprule
+Variant & Test acc.\ (mean $\pm$ SD) & 95\% CI & Test loss & 1-qubit entropy (bits) \\
+\midrule
+\multicolumn{5}{@{}l}{\textit{Two moons}} \\
+Hybrid (entangled) & $0.9559\pm0.0098$ & $[0.9516,0.9599]$ & $0.1294$ & $0.8285\pm0.0219$ \\
+Hybrid (no entanglement) & $0.9613\pm0.0058$ & $[0.9588,0.9638]$ & $0.1162$ & $0.0000\pm0.0000$ \\
+Classical MLP & $0.9337\pm0.0390$ & $[0.9165,0.9498]$ & $0.1799$ & --- \\
+No middle block & $0.9147\pm0.0464$ & $[0.8954,0.9339]$ & $0.2032$ & --- \\
+\addlinespace
+\multicolumn{5}{@{}l}{\textit{Parity/XOR}} \\
+Parity (entangled) & $0.9996\pm0.0008$ & $[0.9992,0.9999]$ & $0.0023$ & $0.2384\pm0.0556$ \\
+Parity (entanglement-off) & $0.5127\pm0.0213$ & $[0.5044,0.5223]$ & $0.7022$ & $0.0000\pm0.0000$ \\
+Classical MLP (reference) & $0.9982\pm0.0015$ & $[0.9976,0.9988]$ & $0.0071$ & --- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The paired tests separate the two two-moons questions. For H2, the mean difference (entangled minus entanglement-off) was $-0.0054$ with 95\% CI $[-0.0103,-0.0010]$. The whole interval lies strictly inside the $\pm0.02$ equivalence zone, so H2 is labeled practically equivalent. The point estimate lies slightly below zero, meaning that the entanglement-off model was marginally more accurate on average, but the difference is well within the pre-specified margin. For H1, the mean difference (entangled minus classical MLP) was $+0.0222$ with 95\% CI $[+0.0063,+0.0391]$. Because the interval excludes zero, the decision rule labels the result A higher, not practically equivalent; because the lower bound does not exceed $+0.02$, it is not labeled as higher by more than the margin. The entangled hybrid is therefore not practically equivalent to the classical MLP under this margin. Figure~\ref{fig:moons-paired} shows the paired seed structure behind both tests: H2 differences cluster around zero inside the shaded equivalence band, whereas H1 differences are spread widely, with some seeds strongly favoring the classical MLP and others strongly favoring the hybrid.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/fig2_moons_paired.pdf}
+\caption{\textbf{Two-moons paired results across $N=20$ seeds.} (a) Final-epoch test accuracy for each seed (small markers, connected within a seed) and the mean with its 95\% bootstrap interval (large markers). (b) Paired accuracy differences A$-$B for H1 (entangled hybrid minus classical MLP) and H2 (entangled hybrid minus entanglement-off hybrid). Small symbols are individual seeds; large symbols show the mean and its 95\% bootstrap interval. The shaded band marks the equivalence zone $\pm0.02$. H2 remains inside the zone on average; H1 has a positive mean but a wide seed spread and does not satisfy the equivalence criterion.}
+\label{fig:moons-paired}
+\end{figure}
+
+Figure~\ref{fig:moons-boundaries} gives a qualitative view of the learned decision surfaces for seed~0. The two hybrid models and the no-middle model produce curved boundaries consistent with the two-moons geometry, while the classical MLP on this seed produces a nearly linear boundary and a lower test accuracy. The single-seed panels should not be read as population summaries: on seed~0 the two hybrids and the no-middle model each reached $0.959$ while the classical MLP reached $0.890$, yet averaged over all $20$ seeds the classical MLP ($0.9337$) outperformed the no-middle model ($0.9147$). The useful qualitative observation is narrower: removing the CNOT ring does not visibly degrade the flexible class boundary in panel~(a) versus panel~(b), consistent with the equivalence result for H2. The quantitative conclusions rest on the paired tests and seed-level summaries, not on one illustrative map.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/fig3_moons_boundaries.pdf}
+\caption{\textbf{Illustrative seed-0 decision boundaries on two moons at epoch 40.} Panels show (a) hybrid (entangled), (b) hybrid (no entanglement), (c) classical MLP, and (d) no middle block. Points are standardized training examples, with marker shape indicating the true class (circles: class 0; triangles: class 1); background color shows predicted $P(\text{class}=1)$ and the black contour is the $0.5$ decision boundary. Test accuracy is given in each panel title. The maps are illustrative single-seed snapshots; see the text for the contrast with the 20-seed means.}
+\label{fig:moons-boundaries}
+\end{figure}
+
+\subsection{Parity/XOR}
+
+The parity/XOR results show the opposite pattern. With the CNOT ring enabled, the two-qubit parity model reached $0.9996\pm0.0008$ test accuracy, training accuracy $1.0000$, and test loss $0.0023$; with the ring removed it fell to $0.5127\pm0.0213$ test accuracy, training accuracy $0.5602$, and test loss $0.7022$. The unconstrained classical MLP reference reached $0.9982\pm0.0015$ with test loss $0.0071$, confirming that the task is easy once a classical layer is allowed to mix the coordinates. The single-qubit entropy was $0.2384\pm0.0556$ bits for the entangled parity circuit and $0.0000\pm0.0000$ bits for the entanglement-off circuit, again confirming that the gate switch changed the state. The entanglement-off accuracy is close to the $0.50$ chance level and far below the $0.75$ additive ceiling, consistent with a feature-separable classifier that cannot solve XOR.
+
+For H3, the mean paired difference was $+0.4869$ with 95\% CI $[+0.4771,+0.4954]$. Since the lower bound is far above $+0.02$, the verdict is A higher ($>$ margin). Figure~\ref{fig:parity} shows the paired final accuracies and learning curves: the entangled model separates from chance rapidly and approaches perfect accuracy, while the entanglement-off model remains near the $0.50$ chance line throughout training; the unconstrained classical MLP also approaches perfect accuracy. Figure~\ref{fig:parity-boundaries} displays seed-0 boundaries that make the mechanism visible: the entangled circuit forms the cross-quadrant pattern required by XOR, the entanglement-off model is close to feature-separable and achieves $0.507$, and the classical MLP forms a valid separating surface and reaches $0.999$. Because all $20$ seeds favor the entangled variant, the result is not driven by a favorable initialization.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/fig4_parity_accuracy_curves.pdf}
+\caption{\textbf{Parity/XOR results across $N=20$ seeds.} (a) Final-epoch test accuracy for each seed, with mean and 95\% bootstrap interval; dashed line is chance ($0.50$) and dotted line is the additive-classifier ceiling ($0.75$). (b) Test-accuracy learning curves showing mean $\pm$ one standard deviation across seeds for the three variants. The entangled quantum model and the unconstrained classical MLP reference approach perfect accuracy, while the entanglement-off model stays near chance for all $60$ epochs.}
+\label{fig:parity}
+\end{figure}
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=\textwidth]{figures/fig5_parity_boundaries.pdf}
+\caption{\textbf{Illustrative seed-0 decision boundaries on parity/XOR at epoch 60.} Panels show (a) parity quantum (entangled), (b) parity quantum (entanglement-off), and (c) classical MLP reference. Points are standardized training examples, with marker shape indicating the true class (circles: class 0; triangles: class 1); background color shows predicted $P(\text{class}=1)$ and the black contour is the $0.5$ decision boundary. The entangled circuit learns the cross-quadrant pattern required by XOR, whereas the entanglement-off model is close to feature-separable and performs near chance; the unconstrained classical MLP also separates the four clusters. The same separation holds across all $20$ seeds, as quantified in Tables~\ref{tab:results} and~\ref{tab:tests}.}
+\label{fig:parity-boundaries}
+\end{figure}
+
+\subsection{Seed-level robustness and training-checkpoint sensitivity}
+
+Table~\ref{tab:tests} collects the hypothesis tests and the seed-level robustness summaries. The robustness metrics do not alter any verdict; they show what kind of distribution produced each mean. For H2, the paired median is $-0.0018$, the IQR is $[-0.0141,+0.0020]$, $17$ of $20$ seeds fall within $\pm0.02$, and leaving out any single seed moves the mean only between $-0.0062$ and $-0.0041$. This is a tightly concentrated near-zero difference with a slight tendency toward the entanglement-off model ($8$ seeds favor A and $12$ favor B). For H3, the median is $+0.4953$, the IQR is $[+0.4846,+0.4985]$, all $20$ seeds favor the entangled circuit, and the leave-one-seed-out mean range is $[+0.4857,+0.4892]$; the separation is large and uniform across seeds.
+
+H1 is the informative exception. Its paired median is only $+0.0017$, the IQR is $[-0.0058,+0.0553]$, exactly $10$ seeds favor each variant, and only $12$ of $20$ seeds lie within the equivalence margin. Leaving out any one seed leaves the mean between $+0.0183$ and $+0.0244$, so the positive mean is not produced by a single outlying seed, but the median and the seed split show that it is not a uniform shift either. The checkpoint analysis in Fig.~\ref{fig:sensitivity} explains part of this pattern. At epoch $10$, the entangled hybrid led the classical MLP by $+0.0567$ on average (median $+0.0735$; $19$ of $20$ seeds favored the hybrid). The mean gap fell to $+0.0454$ at epoch $20$ ($17/20$ seeds favoring the hybrid), $+0.0267$ at epoch $30$ ($13/20$), and $+0.0222$ at epoch $40$ ($10/20$). H2 stayed near zero at every checkpoint (mean differences between $-0.0060$ and $-0.0021$; medians between $-0.0071$ and $-0.0018$), and H3 stayed near $+0.49$ with all $20$ seeds favoring the entangled model at every checkpoint ($+0.5020$, $+0.4873$, $+0.4896$, and $+0.4869$ at epochs $15,30,45,60$).
+
+\begin{table}[H]
+\centering
+\caption{\textbf{Hypothesis tests and seed-level robustness summaries ($N=20$ seeds).} Paired differences are A $-$ B; 95\% intervals are percentile bootstrap intervals over $10{,}000$ resamples, and the equivalence margin is $\pm0.02$. In H2 and H3, ``off'' denotes the corresponding entanglement-off variant. Robustness summaries describe the seed-level distribution and do not alter the verdicts.}
+\label{tab:tests}
+\small
+\begin{tabular}{@{}llcc@{}}
+\toprule
+ID & Comparison (A $-$ B) & Mean diff [95\% CI] & Verdict \\
+\midrule
+H1 & Hybrid (entangled) $-$ Classical MLP & $+0.0222$ $[+0.0063,+0.0391]$ & A higher \\
+H2 & Hybrid (entangled) $-$ Hybrid (off) & $-0.0054$ $[-0.0103,-0.0010]$ & Practically equivalent \\
+H3 & Parity (entangled) $-$ Parity (off) & $+0.4869$ $[+0.4771,+0.4954]$ & A higher ($>$ margin) \\
+\midrule
+ID & Median diff [IQR] & Seeds A $>$ B / B $>$ A & Seeds within $\pm0.02$ \\
+\midrule
+H1 & $+0.0017$ $[-0.0058,+0.0553]$ & $10/10$ & $12/20$ \\
+H2 & $-0.0018$ $[-0.0141,+0.0020]$ & $8/12$ & $17/20$ \\
+H3 & $+0.4953$ $[+0.4846,+0.4985]$ & $20/0$ & $0/20$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/fig6_sensitivity.pdf}
+\caption{\textbf{Training-checkpoint sensitivity of the paired differences.} Paired mean differences (solid lines, with 95\% percentile bootstrap intervals) and paired median differences (dotted lines) are shown at fixed epochs. H1 and H2 are evaluated at epochs $10,20,30,40$ with the $\pm0.02$ equivalence band shaded; H3 is evaluated at epochs $15,30,45,60$. The final-checkpoint intervals coincide with those in Table~\ref{tab:tests}. These trajectories are descriptive and do not alter the reported verdicts.}
+\label{fig:sensitivity}
+\end{figure}
+
+Taken together, the hypothesis-test pattern is asymmetric. H2 and H3 are supported by the data, whereas H1 is not. The averaged difference between the entangled hybrid and the classical MLP is positive at the final epoch, but it sits just outside the equivalence margin on the high side, has a paired median near zero, and shrinks steadily from an early-training advantage. The parity result, by contrast, is large, consistent across seeds and checkpoints, and absent when the CNOT ring is removed.
+
+\section{Discussion}
+
+\subsection{What the ablations isolate}
+
+The two benchmarks answer different questions. On two moons, the shared outer layers receive both coordinates and can mix features before the middle block; after the hybrid variants are initialized from the same outer weights, the middle block operates on a representation whose coordinates have already been combined. Replacing the CNOT ring with the identity leaves each qubit with its own data-uploading and trainable single-qubit rotations, and the outer layers can still recombine the resulting four outputs. In this regime, turning off the ring did not measurably change test accuracy (H2), even though the ring generated $0.8285$ bits of average single-qubit entropy. The most natural reading is that the entangled state was real but not task-relevant for this architecture: the classical layers supplied the feature mixing, and the quantum block's single-qubit nonlinearities were sufficient for the curved decision boundary. The entropy measurement rules out the trivial explanation that the two circuits were effectively identical; the ablation shows that the extra correlations did not affect the final classifier's generalization.
+
+H1 requires a more careful interpretation. The entangled hybrid had a positive mean difference of $+0.0222$ against the classical MLP, and the 95\% interval excluded zero, so the pre-specified rule labeled the result A higher. The interval did not clear the equivalence margin, and the post hoc summaries explain why the mean and median tell different stories: the median difference was $+0.0017$, half the seeds favored each model, and only $12$ of $20$ seeds lay within $\pm0.02$. The learning curves narrow from an early gap of $+0.0567$ at epoch $10$ ($19/20$ seeds favoring the hybrid) to $+0.0222$ at epoch $40$ ($10/20$). In addition, the across-seed standard deviation was smaller for the hybrid ($0.0098$ versus $0.0390$). These data are consistent with a faster-converging and lower-variance optimization trajectory under the fixed $40$-epoch budget, rather than a uniform accuracy advantage. Because the checkpoint analysis is post hoc and the training budget was fixed, we cannot say whether a longer schedule or a tuned classical MLP would remove the remaining mean gap. H1 is best read as a failure to establish practical equivalence under this protocol, not as evidence that the entangled hybrid is practically superior.
+
+On parity/XOR, the restricted encoder prevents the classical layers from combining $x_1$ and $x_2$ before the circuit. With the CNOT ring off, the two-qubit state remains a product, the two qubits evolve independently, and the output is a feature-separable function; such a model cannot solve XOR, and the measured accuracy of $0.5127$ is consistent with chance and well below the $0.75$ additive ceiling. Turning the ring on allows the two wires to interact, and the model reaches $0.9996$; all $20$ seeds favor the entangled circuit at every checkpoint. The unconstrained classical MLP reference reaches $0.9982$, which shows that the task itself is easy once classical feature mixing is available; H3 therefore demonstrates the necessity of cross-qubit interaction inside this restricted architecture, not an advantage over classical networks. The parity benchmark thus creates the condition under which entanglement can be isolated, while the two-moons benchmark shows what happens when that condition is absent.
+
+The practical implication is methodological. Claims about a quantum layer should distinguish whether the circuit produces entanglement from whether that entanglement changes the learned function or its uncertainty. A single-seed boundary plot, a mean accuracy difference, or a $p$-value against a weak baseline can each mislead in a small study. Our results support reporting an ablation of the proposed mechanism, matched outer layers and initialization, paired seeds, interval estimates with a pre-specified practical margin, seed-level distributions, and training-checkpoint sensitivity. The same logic applies beyond this ansatz: identify what the classical parts already do, then test whether the quantum part adds something that survives controls.
+
+\subsection{Limitations}
+
+Several limitations bound these conclusions. All circuits use exact, noiseless statevector simulation on two to four simulated qubits; there is no shot noise, hardware error, decoherence, or compilation overhead, and nothing in this study supports a quantum speed or quantum-advantage claim. Both tasks are low-dimensional synthetic datasets with $300$ training points and one fixed $5{,}000$-point test split. The bootstrap intervals quantify training-seed variability on that fixed split, not test-split or data-generation uncertainty, and the task is small enough that a classical MLP solves parity/XOR easily. The study uses one data-re-uploading ansatz, one set of widths and depths, fixed encoding scales, one Adam learning rate, and fixed epoch budgets without hyperparameter tuning or longer training. The robustness and checkpoint analyses are post hoc and descriptive. The middle-block parameter counts are close ($36$ versus $40$) but not identical, so the H1 comparison cannot separate every effect of architecture from parameter count. The mean single-qubit entropy is a state-level proxy computed on a pure simulated state; it confirms that the CNOT ring acted, but nonzero single-qubit entropy does not by itself establish task-relevant multipartite entanglement. The parity encoder is deliberately restrictive, so H3 establishes necessity within this architecture rather than a general statement about quantum models.
+
+\section{Conclusion}
+
+We asked whether a quantum middle block and its entangling gates change generalization in a small hybrid quantum--classical neural network. The answer depends on what the classical layers can already do. When classical layers can mix input features, removing the CNOT ring leaves two-moons accuracy practically unchanged (H2); the entangled hybrid's mean advantage over a classical MLP misses the equivalence criterion and is concentrated in early training and a subset of seeds (H1). When classical mixing is restricted so that the circuit is the only place where features can interact, removing the CNOT ring collapses parity/XOR accuracy to chance while keeping it recovers near-perfect accuracy across all seeds and checkpoints (H3). The quantum layer therefore matters most clearly when it is the only route to feature interactions; entanglement is not automatically valuable simply because it is present. Future work should test noisy simulators and hardware, higher-dimensional data, other ans\"atze and encodings, longer training with tuned classical baselines, and multiple test splits.
+
+\section*{Data and code availability}
+
+The synthetic data and analysis code for this study are available at \url{https://github.com/CashewLover/hybrid-quantum-classical-nn}.
+
+\begin{thebibliography}{13}
+
+\bibitem{cerezo2021}
+M. Cerezo, A. Arrasmith, R. Babbush, S. C. Benjamin, S. Endo, K. Fujii, J. R. McClean, K. Mitarai, X. Yuan, L. Cincio, and P. J. Coles,
+\emph{Variational quantum algorithms},
+Nature Reviews Physics \textbf{3}, 625--644 (2021),
+doi:10.1038/s42254-021-00348-9.
+
+\bibitem{schuld2019}
+M. Schuld and N. Killoran,
+\emph{Quantum machine learning in feature Hilbert spaces},
+Physical Review Letters \textbf{122}, 040504 (2019),
+doi:10.1103/PhysRevLett.122.040504.
+
+\bibitem{havlicek2019}
+V. Havl\'i\v{c}ek, A. D. C\'orcoles, K. Temme, A. W. Harrow, A. Kandala, J. M. Chow, and J. M. Gambetta,
+\emph{Supervised learning with quantum-enhanced feature spaces},
+Nature \textbf{567}, 209--212 (2019),
+doi:10.1038/s41586-019-0980-2.
+
+\bibitem{perez2020}
+A. P\'erez-Salinas, A. Cervera-Lierta, E. Gil-Fuster, and J. I. Latorre,
+\emph{Data re-uploading for a universal quantum classifier},
+Quantum \textbf{4}, 226 (2020),
+doi:10.22331/q-2020-02-06-226.
+
+\bibitem{abbas2021}
+A. Abbas, D. Sutter, C. Zoufal, A. Lucchi, A. Figalli, and S. Woerner,
+\emph{The power of quantum neural networks},
+Nature Computational Science \textbf{1}, 403--409 (2021),
+doi:10.1038/s43588-021-00084-1.
+
+\bibitem{mcclean2018}
+J. R. McClean, S. Boixo, V. N. Smelyanskiy, R. Babbush, and H. Neven,
+\emph{Barren plateaus in quantum neural network training landscapes},
+Nature Communications \textbf{9}, 4812 (2018),
+doi:10.1038/s41467-018-07090-4.
+
+\bibitem{bowles2024}
+J. Bowles, S. Ahmed, and M. Schuld,
+\emph{Better than classical? The subtle art of benchmarking quantum machine learning models},
+arXiv:2403.07059 (2024).
+
+\bibitem{bergholm2018}
+V. Bergholm, J. Izaac, M. Schuld, C. Gogolin, S. Ahmed, V. Ajith, et al.,
+\emph{PennyLane: Automatic differentiation of hybrid quantum-classical computations},
+arXiv:1811.04968 (2018).
+
+\bibitem{paszke2019}
+A. Paszke, S. Gross, F. Massa, A. Lerer, J. Bradbury, G. Chanan, et al.,
+\emph{PyTorch: An imperative style, high-performance deep learning library},
+Advances in Neural Information Processing Systems \textbf{32} (NeurIPS 2019); arXiv:1912.01703.
+
+\bibitem{pedregosa2011}
+F. Pedregosa, G. Varoquaux, A. Gramfort, V. Michel, B. Thirion, O. Grisel, et al.,
+\emph{Scikit-learn: Machine learning in Python},
+Journal of Machine Learning Research \textbf{12}, 2825--2830 (2011).
+
+\bibitem{kingma2015}
+D. P. Kingma and J. Ba,
+\emph{Adam: A method for stochastic optimization},
+3rd International Conference on Learning Representations (ICLR, 2015); arXiv:1412.6980.
+
+\bibitem{efron1993}
+B. Efron and R. J. Tibshirani,
+\emph{An Introduction to the Bootstrap},
+Chapman \& Hall/CRC, Boca Raton (1993).
+
+\bibitem{lakens2017}
+D. Lakens,
+\emph{Equivalence tests: A practical primer for $t$ tests, correlations, and meta-analyses},
+Social Psychological and Personality Science \textbf{8}(4), 355--362 (2017),
+doi:10.1177/1948550617697177.
+
+\end{thebibliography}
+
+\end{document}
