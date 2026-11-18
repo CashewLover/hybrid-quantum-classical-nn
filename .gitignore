@@ -23,4 +23,3 @@ results/
 runs/
 outputs/
 reference_run/report.html
-reference_run/raw/*.npz
